@@ -270,13 +270,19 @@ class FlinkTasks(object):
         args, kwargs, state = self._serialiser.deserialise_request(task_request)
         return args, kwargs, state
 
-    async def send_result(self, context: TaskContext, task_request: TaskRequest, result, state=Ellipsis, delay: timedelta=None, cancellation_token: str = ""):
+    async def send_result(self, context: TaskContext, task_request: TaskRequest, result=Ellipsis, state=Ellipsis, delay: timedelta=None, cancellation_token: str = ""):
         """
         Sends a result
 
+        If result is not specified then the result is non-fruitful i.e. an empty tuple
+        is sent instead, consistent with the convention used for tasks bound with
+        is_fruitful=False.  This means that the next task in the pipeline (or egress)
+        receives no arguments rather than None.
+
         :param context: TaskContext
         :param task_request: the incoming TaskRequest
-        :param result: the result(s) to return
+        :param optional result: the result(s) to return.  If omitted, a non-fruitful
+                                (empty tuple) result is sent
         :param state: the state to include in the result.  If not specified it will be copied from the TaskRequest
         :param optional delay: the delay before Flink sends the result
         :param optional cancellation_token: a cancellation token to associate with this message
@@ -285,6 +291,9 @@ class FlinkTasks(object):
 
         if state == Ellipsis:  # default value since None is perfectly valid state
             state = task_request.state
+
+        if result is Ellipsis:  # default value since () is a perfectly valid result
+            result = ()
 
         self._serialiser.serialise_result(task_result, result, state)
 

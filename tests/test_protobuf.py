@@ -87,74 +87,6 @@ class ProtobufTests(unittest.TestCase):
         self.assertEqual(reconsituted_data[1], 1)
         self.assertEqual(reconsituted_data[2], '123')
 
-class LegacyProtobufTests(unittest.TestCase):
-
-    def test_convert_dict_to_protofbuf(self):
-        data = {
-            'int': 123,
-            'float': 1.23,
-            'str': '123',
-            'list': [1, 2, 3],
-            'dict': {
-                'a': 1,
-                'b': 2
-            },
-            'dict_in_list': [1, {'a': 1}],
-            'proto': Address(namespace="tests", type="test", id="id")
-        }
-
-        proto = convert_to_proto(data, DEFAULT_CONVERTERS, use_legacy_types=True)
-        reconsituted_data = convert_from_proto(proto, [Address], DEFAULT_CONVERTERS)
-
-        self.assertEqual(reconsituted_data['int'], 123)
-        self.assertEqual(reconsituted_data['float'], 1.23)
-        self.assertEqual(reconsituted_data['str'], '123')
-        self.assertEqual(reconsituted_data['list'], [1, 2, 3])
-        self.assertEqual(reconsituted_data['dict']['a'], 1)
-        self.assertEqual(reconsituted_data['dict']['b'], 2)
-        self.assertEqual(reconsituted_data['dict_in_list'][0], 1)
-        self.assertEqual(reconsituted_data['dict_in_list'][1]['a'], 1)
-        self.assertTrue(isinstance(reconsituted_data['proto'], Address))
-        self.assertEqual(reconsituted_data['proto'].namespace, 'tests')
-        self.assertEqual(reconsituted_data['proto'].type, 'test')
-        self.assertEqual(reconsituted_data['proto'].id, 'id')
-
-    def test_convert_list_to_protofbuf(self):
-        data = [
-            Address(namespace="tests", type="test", id="id"),
-            1,
-            '123'
-        ]
-
-        proto = convert_to_proto(data, DEFAULT_CONVERTERS, use_legacy_types=True)
-        reconsituted_data = convert_from_proto(proto, [Address], DEFAULT_CONVERTERS)
-
-        self.assertTrue(isinstance(reconsituted_data, list))
-        self.assertTrue(isinstance(reconsituted_data[0], Address))
-        self.assertEqual(reconsituted_data[0].namespace, 'tests')
-        self.assertEqual(reconsituted_data[0].type, 'test')
-        self.assertEqual(reconsituted_data[0].id, 'id')
-        self.assertEqual(reconsituted_data[1], 1)
-        self.assertEqual(reconsituted_data[2], '123')
-
-    def test_convert_tuple_to_protofbuf(self):
-        data = (
-            Address(namespace="tests", type="test", id="id"),
-            1,
-            '123'
-        )
-
-        proto = convert_to_proto(data, DEFAULT_CONVERTERS, use_legacy_types=True)
-        reconsituted_data = convert_from_proto(proto, [Address], DEFAULT_CONVERTERS)
-
-        self.assertTrue(isinstance(reconsituted_data, tuple))
-        self.assertTrue(isinstance(reconsituted_data[0], Address))
-        self.assertEqual(reconsituted_data[0].namespace, 'tests')
-        self.assertEqual(reconsituted_data[0].type, 'test')
-        self.assertEqual(reconsituted_data[0].id, 'id')
-        self.assertEqual(reconsituted_data[1], 1)
-        self.assertEqual(reconsituted_data[2], '123')
-
 
 class ScalarTypeConverterTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -228,18 +160,6 @@ class CustomProtobufConverterTests(unittest.TestCase):
         self.assertIsInstance(python_val, self.MyType)
         self.assertEqual(python_val.string_field, 'my_val')
 
-
-class LegacyCustomProtobufConverterTests(CustomProtobufConverterTests):
-
-    def test_to_and_from_protobuf(self):
-        obj = self.MyType('my_val')
-        converters = [self.MyConverter()]
-        proto_message = convert_to_proto(obj, converters, use_legacy_types=True)
-        
-        python_val = convert_from_proto(proto_message, [], converters)
-        self.assertIsInstance(proto_message, MyType)
-        self.assertIsInstance(python_val, self.MyType)
-        self.assertEqual(python_val.string_field, 'my_val')
 
 
 class PackValueTests(unittest.TestCase):

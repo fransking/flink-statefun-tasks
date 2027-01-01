@@ -268,9 +268,9 @@ class PipelineBuilder(ProtobufSerialisable):
         """
         Optionally sets the initial args kwargs and state to be passed to the initial tasks(s) in this pipeline
 
-        :param option args: arguments as tuple or TupleOfAny
+        :param option args: arguments as tuple or TupleOfValue
         :param option state: state
-        :param option kwargs: keyword arguments as dict or MapStringToAny
+        :param option kwargs: keyword arguments as dict or MapOfStringToValue
         :return: the builder
         """
         if args != Ellipsis:
@@ -350,12 +350,7 @@ class PipelineBuilder(ProtobufSerialisable):
         
         if self._initial_kwargs is not None:
             kwargs_proto = serialiser.to_proto(self._initial_kwargs)
-            
-            if isinstance(kwargs_proto, MapOfStringToValue):
-                pipeline.initial_value_kwargs.CopyFrom(kwargs_proto)
-            else:
-                # legacy type mode
-                pipeline.initial_kwargs.CopyFrom(kwargs_proto)
+            pipeline.initial_value_kwargs.CopyFrom(kwargs_proto)
 
         if self._initial_state is not None:
             pipeline.initial_state.CopyFrom(pack_any(serialiser.to_proto(self._initial_state)))
@@ -387,8 +382,8 @@ class PipelineBuilder(ProtobufSerialisable):
         if pipeline_proto.HasField('initial_args'):
             builder.with_initial(args=pipeline_proto.initial_args)
 
-        if pipeline_proto.HasField('initial_kwargs'):
-            builder.with_initial(kwargs=pipeline_proto.initial_kwargs)
+        if pipeline_proto.HasField('initial_value_kwargs'):
+            builder.with_initial(kwargs=pipeline_proto.initial_value_kwargs)
 
         if pipeline_proto.HasField('initial_state'):
             builder.with_initial(state=pipeline_proto.initial_state)

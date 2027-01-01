@@ -1,11 +1,10 @@
 import itertools
 from abc import ABC, abstractmethod
 from statefun_tasks.utils import is_tuple
-from statefun_tasks.messages_pb2 import (MapOfStringToAny, ArrayOfAny, TupleOfAny, TaskEntry, GroupEntry, NoneValue,
+from statefun_tasks.messages_pb2 import (TaskEntry, GroupEntry, NoneValue,
                                          TaskRetryPolicy, TaskRequest, TaskResult, TaskException, TaskState, 
-                                         Pipeline, PipelineEntry, Address,ArgsAndKwargs, TaskResultOrException,
+                                         Pipeline, PipelineEntry, Address, TaskResultOrException,
                                          MapOfStringToValue, ArrayOfValue, TupleOfValue, Value, ValueArgsAndKwargs)
-from google.protobuf.wrappers_pb2 import DoubleValue, Int64Value, BoolValue, StringValue, BytesValue
 from google.protobuf.any_pb2 import Any
 from google.protobuf.message import Message
 
@@ -13,20 +12,10 @@ from typing import Type, Union, TypeVar, Generic, Iterable
 
 
 _FRAMEWORK_KNOWN_PROTO_TYPES = [
-    # legacy wrappers
-    DoubleValue,
-    Int64Value,
-    BoolValue,
-    StringValue,
-    BytesValue,
-
     # used to represent python None
     NoneValue,
 
     # flink task types
-    MapOfStringToAny,
-    TupleOfAny,
-    ArrayOfAny,
     MapOfStringToValue,
     ArrayOfValue,
     TupleOfValue,
@@ -41,7 +30,6 @@ _FRAMEWORK_KNOWN_PROTO_TYPES = [
     Pipeline,
     PipelineEntry,
     Address,
-    ArgsAndKwargs,
     ValueArgsAndKwargs,
     TaskResultOrException
 ]
@@ -105,11 +93,6 @@ class NoneTypeProtobufConverter(ObjectProtobufConverter[NoneValue]):
 
 
 DEFAULT_CONVERTERS = [
-    ScalarTypeProtobufConverter(float, DoubleValue),
-    ScalarTypeProtobufConverter(int, Int64Value),
-    ScalarTypeProtobufConverter(bool, BoolValue),
-    ScalarTypeProtobufConverter(str, StringValue),
-    ScalarTypeProtobufConverter(bytes, BytesValue),
     NoneTypeProtobufConverter(),
 ]
 
@@ -135,20 +118,24 @@ def unpack_any(value, known_proto_types):
     return value
 
 
-def wrap_value(v: object, converters: Iterable[ObjectProtobufConverter], use_legacy_types: bool = False) -> Message:
+def wrap_value(v: object, converters: Iterable[ObjectProtobufConverter]) -> Message:
     if isinstance(v, Message):
         # already protobuf so no need to attempt conversion
         return v
 
     compatible_converter = next((c for c in converters if c.can_convert_to_proto(v)), None)
     if compatible_converter is None:
+        if can_pack_value_without_wrapping_first(v):
+            # scalars and None are packed natively into a Value, no wrapper needed
+            return pack_value(v, converters)
         raise ValueError(
             f'Cannot convert value of type {type(v)} to protobuf. '
             'Try converting to protobuf first, or provide a compatible converter.')
-    
-    should_wrap = use_legacy_types or not isinstance(compatible_converter, (ScalarTypeProtobufConverter, NoneTypeProtobufConverter))
 
-    return compatible_converter.convert_to_proto(v) if should_wrap else pack_value(v, converters)
+    if isinstance(compatible_converter, (ScalarTypeProtobufConverter, NoneTypeProtobufConverter)):
+        return pack_value(v, converters)
+
+    return compatible_converter.convert_to_proto(v)
 
 
 def unwrap_value(v: Message, converters: Iterable[ObjectProtobufConverter]):
@@ -237,73 +224,42 @@ def unpack_value(value: Value):
 
 def convert_to_proto(
         data, 
-        protobuf_converters: Iterable[ObjectProtobufConverter],
-        use_legacy_types: bool = False
-    ) -> Union[MapOfStringToAny, ArrayOfAny, TupleOfAny, Message, MapOfStringToValue, ArrayOfValue, TupleOfValue, Value]:
+        protobuf_converters: Iterable[ObjectProtobufConverter]
+    ) -> Union[Message, MapOfStringToValue, ArrayOfValue, TupleOfValue, Value]:
 
-    if use_legacy_types:
-        def convert(obj):
-            if isinstance(obj, dict):
-                proto = MapOfStringToAny()
+    def convert(obj):
+        if isinstance(obj, dict):
+            proto = MapOfStringToValue()
 
-                for k, v in obj.items():
-                    v = pack_any(convert(v))
-                    proto.items[k].CopyFrom(v)
+            for k, v in obj.items():
+                proto.items[k].CopyFrom(pack_value(convert(v), protobuf_converters))
 
-                return proto
+            return proto
 
-            elif is_tuple(obj):
-                proto = TupleOfAny()
+        elif is_tuple(obj):
+            proto = TupleOfValue()
 
-                for v in obj:
-                    v = pack_any(convert(v))
-                    proto.items.append(v)
+            for v in obj:
+                proto.items.append(pack_value(convert(v), protobuf_converters))
 
-                return proto
-            elif isinstance(obj, list):
-                proto = ArrayOfAny()
+            return proto
+        elif isinstance(obj, list):
+            proto = ArrayOfValue()
 
-                for v in obj:
-                    v = pack_any(convert(v))
-                    proto.items.append(v)
+            for v in obj:
+                proto.items.append(pack_value(convert(v), protobuf_converters))
 
-                return proto
-            else:
-                return wrap_value(obj, protobuf_converters, use_legacy_types=True)
-    else:        
-        def convert(obj):
-            if isinstance(obj, dict):
-                proto = MapOfStringToValue()
+            return proto
+        else:
 
-                for k, v in obj.items():
-                    proto.items[k].CopyFrom(pack_value(convert(v), protobuf_converters))
-
-                return proto
-
-            elif is_tuple(obj):
-                proto = TupleOfValue()
-
-                for v in obj:
-                    proto.items.append(pack_value(convert(v), protobuf_converters))
-
-                return proto
-            elif isinstance(obj, list):
-                proto = ArrayOfValue()
-
-                for v in obj:
-                    proto.items.append(pack_value(convert(v), protobuf_converters))
-
-                return proto
-            else:
-
-                # todo this needs a more specialised way of wrapping / packing
-                return wrap_value(obj, protobuf_converters)
+            # todo this needs a more specialised way of wrapping / packing
+            return wrap_value(obj, protobuf_converters)
 
     return convert(data)
 
 
 def convert_from_proto(
-        proto: Union[MapOfStringToAny, ArrayOfAny, TupleOfAny, Message, MapOfStringToValue, ArrayOfValue, TupleOfValue, Value], 
+        proto: Union[Message, MapOfStringToValue, ArrayOfValue, TupleOfValue, Value], 
         known_proto_types : Iterable[Type[Message]],
         protobuf_converters: Iterable[ObjectProtobufConverter]
     ):
@@ -315,17 +271,8 @@ def convert_from_proto(
         if isinstance(obj, MapOfStringToValue):
             return {k: convert(unpack_value(v)) for k, v in obj.items.items()}
 
-        elif isinstance(obj, MapOfStringToAny):
-            return {k: convert(unpack_any(v, known_proto_types)) for k, v in obj.items.items()}
-
-        elif isinstance(obj, ArrayOfAny):
-            return [convert(unpack_any(v, known_proto_types)) for v in obj.items]
-
         elif isinstance(obj, ArrayOfValue):
             return [convert(unpack_value(v)) for v in obj.items]
-
-        elif isinstance(obj, TupleOfAny):
-            return tuple(convert(unpack_any(v, known_proto_types)) for v in obj.items)
 
         elif isinstance(obj, TupleOfValue):
             return tuple(convert(unpack_value(v)) for v in obj.items)

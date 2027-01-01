@@ -13,18 +13,6 @@ message Address {
     string id = 3;
 }
 
-message MapOfStringToAny {
-    map <string, google.protobuf.Any> items = 1;
-}
-
-message ArrayOfAny {
-    repeated google.protobuf.Any items = 1;
-}
-
-message TupleOfAny {
-    repeated google.protobuf.Any items = 1;
-}
-
 message MapOfStringToValue {
     map <string, Value> items = 1;
 }
@@ -92,11 +80,11 @@ message Pipeline {
 
     // parameters to pass to the initial tasks in this pipeline
     optional google.protobuf.Any initial_args = 3;
-    oneof kwargs_kind {
-        MapOfStringToAny initial_kwargs = 4;
-        MapOfStringToValue initial_value_kwargs = 6;
-    }
+    MapOfStringToValue initial_value_kwargs = 6;
     optional google.protobuf.Any initial_state = 5;
+
+    reserved 4;
+    reserved "initial_kwargs";
 }
 
 message TaskRetryPolicy {
@@ -104,11 +92,6 @@ message TaskRetryPolicy {
     int32 max_retries = 2;
     float delay_ms = 3;
     bool exponential_back_off = 4;
-}
-
-message ArgsAndKwargs {
-    TupleOfAny args = 1;
-    MapOfStringToAny kwargs = 2;
 }
 
 message ValueArgsAndKwargs {
